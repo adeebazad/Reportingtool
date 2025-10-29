@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: iot-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+      - name: backend
+        image: your-dockerhub/flask-backend:latest
+        env:
+          - name: DB_HOST
+            value: "mysql"
+          - name: DB_USER
+            value: "root"
+          - name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: mysql-secret
+                key: MYSQL_ROOT_PASSWORD
+          - name: DB_NAME
+            value: "iotdb"
+          - name: DB_PORT
+            value: "3306"
+          - name: EMAIL_USER
+            value: "yourgmail@gmail.com"
+          - name: EMAIL_PASS
+            value: "yourapppassword"
+        ports:
+          - containerPort: 5000
+        # Basic resource requests/limits to help scheduler
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        # Liveness and readiness probes
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        volumeMounts:
+          - name: backend-upload-storage
+            mountPath: /app/uploads   # <-- Flask saves uploaded files here
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: iot-app
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 5000
+      targetPort: 5000
+  type: ClusterIP
+      
+      volumes:
+        - name: backend-upload-storage
+          persistentVolumeClaim:
+            claimName: backend-upload-pvc
