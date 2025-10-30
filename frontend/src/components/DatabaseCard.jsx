@@ -1,4 +1,4 @@
-export default function DatabaseCard({ name, host, status }) {
+export default function DatabaseCard({ name, status }) {
   return (
     <div className="bg-white p-4 rounded-lg shadow">
       <h3 className="font-bold text-lg">{name}</h3>

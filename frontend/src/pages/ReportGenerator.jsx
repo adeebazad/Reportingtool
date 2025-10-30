@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from "react";
 import ExportPDF from "../components/ExportPDF";
 import DataTable from "../components/DataTable";
+import ExecutiveSummaryCard from "../components/ExecutiveSummaryCard";
+import MetricsCard from "../components/MetricsCard";
+import RecommendationsPanel from "../components/RecommendationsPanel";
+import TemplateManager from "../components/TemplateManager";
+import SchedulerModal from "../components/SchedulerModal";
+import InsightsCard from "../components/InsightsCard";
+import { createTemplate } from "../api";
 
 export default function ReportGenerator() {
   const [data, setData] = useState([]);
@@ -52,7 +59,7 @@ export default function ReportGenerator() {
     recommendations: ["Calibrate sensors regularly to maintain accuracy.", "Integrate alert notifications with the relevant incident management dashboard."]
   });
 
-  // keep overrides in sync when data changes
+  // keep overrides in sync when metrics change
   useEffect(() => {
     setOverrides(prev => ({
       ...prev,
@@ -62,7 +69,7 @@ export default function ReportGenerator() {
       warningAlerts: metrics.warningAlerts,
       dataAccuracy: metrics.dataAccuracy,
     }))
-  }, [data])
+  }, [metrics.totalDevices, metrics.activeDevices, metrics.criticalAlerts, metrics.warningAlerts, metrics.dataAccuracy])
 
   const handleParse = () => {
     if (!jsonInput) {
@@ -121,6 +128,8 @@ export default function ReportGenerator() {
   const [finalizeMode, setFinalizeMode] = useState(false);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
   const [includeFullSample, setIncludeFullSample] = useState(false);
+  const [showScheduler, setShowScheduler] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState(null);
 
   // Derived overrides including custom metrics
   const mergedOverrides = {
@@ -131,6 +140,24 @@ export default function ReportGenerator() {
     const val = computeCustom(cm);
     mergedOverrides[cm.name] = val;
   });
+
+  const handleSaveTemplate = async () => {
+    const name = window.prompt('Template name');
+    if (!name) return;
+    const body = {
+      name,
+      description: 'Saved from UI',
+      sections: [],
+      ...mergedOverrides,
+    };
+    try {
+      await createTemplate(body);
+      alert('Template saved');
+    } catch (e) {
+      console.error(e);
+      alert('Failed to save template');
+    }
+  }
 
   return (
     <div className="p-6">
@@ -161,7 +188,7 @@ export default function ReportGenerator() {
                         const cj = await colRes.json();
                         setAvailableColumnsRemote(cj.columns || []);
                       }
-                    }catch(e){ /* ignore */ }
+                    }catch{ /* ignore */ }
 
                     // Build query params with optional date filters
                     const params = new URLSearchParams();
@@ -288,6 +315,25 @@ export default function ReportGenerator() {
           <div className="border rounded p-3 bg-white">
             <DataTable data={data} />
           </div>
+
+          {/* Insights: consolidated, simpler UI for humans */}
+          <div className="mt-4">
+            <InsightsCard execSummary={overrides.exec_summary} metrics={mergedOverrides} recommendations={overrides.recommendations} onSave={handleSaveTemplate} />
+            <div className="mt-3 flex items-center justify-between gap-4">
+              <div className="w-2/3">
+                <TemplateManager onApply={(t)=>{
+                  if (!t) return;
+                  setSelectedTemplate(t);
+                  const flat = { ...t };
+                  setOverrides(prev => ({ ...prev, ...flat }));
+                }} />
+              </div>
+              <div className="w-1/3 flex justify-end">
+                <button className="px-3 py-2 bg-indigo-600 text-white rounded" onClick={()=>setShowScheduler(true)}>Schedule</button>
+              </div>
+            </div>
+          </div>
+
           <div className="mt-4">
             <div className="p-4 bg-white rounded shadow mb-4">
               <h4 className="font-semibold mb-2">Metrics (computed)</h4>
@@ -432,6 +478,9 @@ export default function ReportGenerator() {
           </div>
         </div>
       </div>
+      {showScheduler && (
+        <SchedulerModal isOpen={showScheduler} onClose={()=>setShowScheduler(false)} template={selectedTemplate} db={dbName} table={tableName} />
+      )}
     </div>
   );
 }

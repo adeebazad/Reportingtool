@@ -30,3 +30,16 @@ export const exportPDF = (data, email = "", pageSize = "A4", includeLogo = false
     { responseType: "blob" } // Important for binary download
   );
 };
+
+// AI analyze
+export const analyzeAI = (payload) => api.post('/api/analyze-ai', payload);
+
+// Templates
+export const listTemplates = () => api.get('/api/templates');
+export const createTemplate = (body) => api.post('/api/templates', body);
+export const deleteTemplate = (id) => api.delete(`/api/templates/${id}`);
+
+// Scheduler
+export const createSchedule = (body) => api.post('/api/schedule', body);
+export const listSchedules = () => api.get('/api/schedule');
+export const deleteSchedule = (id) => api.delete(`/api/schedule/${id}`);

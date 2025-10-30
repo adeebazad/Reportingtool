@@ -1,0 +1,52 @@
+{
+  "job_1761848079": {
+    "name": "Report - smoke_detection_iot",
+    "template_id": null,
+    "query": null,
+    "db": "alter_managment",
+    "table": "smoke_detection_iot",
+    "email": "iadeebazad@gmail.com",
+    "type": "daily",
+    "hour": 23,
+    "minute": 46,
+    "id": "job_1761848079",
+    "_gen_job_id": "job_1761848079_gen",
+    "_send_job_id": "job_1761848079",
+    "_last_ai_overrides": {
+      "exec_summary": "Processed 1000 records across 16 columns. Key observations: Raw Ethanol average is high (19769.64); Serial Number average is high (499.50); UTC average is high (1654733830.50); CNT average is high (499.50)",
+      "alert_summary": "",
+      "recommendations": [
+        "Raw Ethanol: high average (19769.64). Investigate outliers or calibration issues.",
+        "Serial Number: high average (499.50). Investigate outliers or calibration issues.",
+        "UTC: high average (1654733830.50). Investigate outliers or calibration issues.",
+        "CNT: high average (499.50). Investigate outliers or calibration issues."
+      ],
+      "metrics": {
+        "totalrecords": 1000,
+        "numcolumns": 16,
+        "raw_ethanol": 19769.64,
+        "serial_number": 499.5,
+        "utc": 1654733830.5,
+        "cnt": 499.5
+      }
+    },
+    "_last_final_overrides": {
+      "exec_summary": "Processed 1000 records across 16 columns. Key observations: Raw Ethanol average is high (19769.64); Serial Number average is high (499.50); UTC average is high (1654733830.50); CNT average is high (499.50)",
+      "alert_summary": "",
+      "recommendations": [
+        "Raw Ethanol: high average (19769.64). Investigate outliers or calibration issues.",
+        "Serial Number: high average (499.50). Investigate outliers or calibration issues.",
+        "UTC: high average (1654733830.50). Investigate outliers or calibration issues.",
+        "CNT: high average (499.50). Investigate outliers or calibration issues."
+      ],
+      "metrics": {
+        "totalrecords": 1000,
+        "numcolumns": 16,
+        "raw_ethanol": 19769.64,
+        "serial_number": 499.5,
+        "utc": 1654733830.5,
+        "cnt": 499.5
+      }
+    }
+  }
+}
