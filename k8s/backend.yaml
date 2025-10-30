@@ -16,6 +16,7 @@ spec:
       containers:
       - name: backend
         image: your-dockerhub/flask-backend:latest
+        imagePullPolicy: IfNotPresent
         env:
           - name: DB_HOST
             value: "mysql"
@@ -34,6 +35,12 @@ spec:
             value: "yourgmail@gmail.com"
           - name: EMAIL_PASS
             value: "yourapppassword"
+          - name: SCHEDULER_TZ
+            value: "UTC" # set to your timezone, e.g. Asia/Kolkata
+          - name: SCHEDULED_OUTPUTS_DIR
+            value: "/app/scheduled_outputs"
+          - name: TEMPLATES_DIR
+            value: "/app/templates"
         ports:
           - containerPort: 5000
         # Basic resource requests/limits to help scheduler
@@ -60,8 +67,15 @@ spec:
           periodSeconds: 10
         volumeMounts:
           - name: backend-upload-storage
-            mountPath: /app/uploads   # <-- Flask saves uploaded files here
+            mountPath: /app/scheduled_outputs   # persist scheduled PDFs here
+          - name: backend-upload-storage
+            mountPath: /app/templates            # persist templates created at runtime
+      volumes:
+        - name: backend-upload-storage
+          persistentVolumeClaim:
+            claimName: backend-upload-pvc
 
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -74,8 +88,3 @@ spec:
     - port: 5000
       targetPort: 5000
   type: ClusterIP
-      
-      volumes:
-        - name: backend-upload-storage
-          persistentVolumeClaim:
-            claimName: backend-upload-pvc

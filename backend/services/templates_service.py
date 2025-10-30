@@ -3,7 +3,7 @@ import json
 import uuid
 from typing import List, Dict
 
-TEMPLATES_DIR = os.path.join(os.path.dirname(__file__), '..', 'templates')
+TEMPLATES_DIR = os.environ.get('TEMPLATES_DIR') or os.path.join(os.path.dirname(__file__), '..', 'templates')
 TEMPLATES_DIR = os.path.abspath(TEMPLATES_DIR)
 os.makedirs(TEMPLATES_DIR, exist_ok=True)
 

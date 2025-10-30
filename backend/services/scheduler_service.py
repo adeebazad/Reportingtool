@@ -14,7 +14,8 @@ import importlib
 import logging
 
 JOBS_FILE = os.path.join(os.path.dirname(__file__), '..', 'scheduled_jobs.json')
-OUTPUTS_DIR = os.path.join(os.path.dirname(__file__), '..', 'scheduled_outputs')
+# Allow overriding the outputs directory via env var (useful in containers)
+OUTPUTS_DIR = os.environ.get('SCHEDULED_OUTPUTS_DIR') or os.path.join(os.path.dirname(__file__), '..', 'scheduled_outputs')
 os.makedirs(OUTPUTS_DIR, exist_ok=True)
 
 logger = logging.getLogger(__name__)
