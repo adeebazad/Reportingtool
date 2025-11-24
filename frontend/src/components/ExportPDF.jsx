@@ -8,7 +8,7 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
   const [description, setDescription] = useState("");
   const [observation, setObservation] = useState("");
   const [logo, setLogo] = useState(null);
-  const [generatedBy, setGeneratedBy] = useState(""); // <-- add this
+  const [generatedBy, setGeneratedBy] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleExport = async () => {
@@ -19,24 +19,22 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
 
     setLoading(true);
     try {
-    const formData = new FormData();
-    formData.append("data", JSON.stringify(data));
-    // include user overrides (metrics, recommendations)
-    formData.append("overrides", JSON.stringify(overrides));
+      const formData = new FormData();
+      formData.append("data", JSON.stringify(data));
+      formData.append("overrides", JSON.stringify(overrides));
       formData.append("email", email);
       formData.append("pageSize", pageSize);
       formData.append("title", title);
       formData.append("description", description);
       formData.append("observation", observation);
-      formData.append("generated_by", generatedBy); // <-- now works
+      formData.append("generated_by", generatedBy);
       if (logo) formData.append("logo", logo);
-  // optional DB/date filters
-  if (db) formData.append('db', db);
-  if (table) formData.append('table', table);
-  if (start_date) formData.append('start_date', start_date);
-  if (end_date) formData.append('end_date', end_date);
-  if (date_column) formData.append('date_column', date_column);
-  if (time_grain) formData.append('time_grain', time_grain);
+      if (db) formData.append('db', db);
+      if (table) formData.append('table', table);
+      if (start_date) formData.append('start_date', start_date);
+      if (end_date) formData.append('end_date', end_date);
+      if (date_column) formData.append('date_column', date_column);
+      if (time_grain) formData.append('time_grain', time_grain);
 
       const response = await axios.post(
         "/api/export-pdf",
@@ -44,12 +42,10 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
         { responseType: "blob" }
       );
 
-      // Detect file type (PDF or CSV fallback)
       const contentType = response.headers["content-type"];
       const fileExt = contentType.includes("csv") ? "csv" : "pdf";
       const fileName = `iot_report.${fileExt}`;
 
-      // Create a download link
       const blob = new Blob([response.data], { type: contentType });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -69,39 +65,42 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
   };
 
   return (
-    <div className="p-4 bg-gray-50 rounded shadow space-y-3">
-      <h3 className="font-semibold text-lg">Export Report</h3>
+    <div className="p-6 bg-slate-900 border border-slate-800 rounded-xl shadow-lg space-y-6">
+      <h3 className="font-semibold text-lg text-white flex items-center gap-2">
+        <span className="w-2 h-6 bg-purple-500 rounded-full"></span>
+        Export Report
+      </h3>
 
       {/* Email input */}
       <div>
-        <label className="block text-sm font-medium mb-1">Recipient Email (optional):</label>
+        <label className="block text-sm font-medium text-slate-400 mb-2">Recipient Email (optional):</label>
         <input
           type="email"
           placeholder="example@gmail.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full border p-2 rounded"
+          className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
         />
       </div>
 
       {/* Report options */}
-      <div className="space-y-2">
-        <div className="flex gap-4 items-center">
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Report Title:</label>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Report Title:</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="border p-2 rounded w-48"
+              className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Page Size:</label>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Page Size:</label>
             <select
               value={pageSize}
               onChange={(e) => setPageSize(e.target.value)}
-              className="border p-2 rounded"
+              className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
             >
               <option value="A4">A4</option>
               <option value="Letter">Letter</option>
@@ -110,41 +109,43 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Description:</label>
+          <label className="block text-sm font-medium text-slate-400 mb-2">Description:</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full border p-2 rounded"
+            className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
+            rows={3}
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Observation:</label>
+          <label className="block text-sm font-medium text-slate-400 mb-2">Observation:</label>
           <textarea
             value={observation}
             onChange={(e) => setObservation(e.target.value)}
-            className="w-full border p-2 rounded"
+            className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
+            rows={3}
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Generated By:</label>
+          <label className="block text-sm font-medium text-slate-400 mb-2">Generated By:</label>
           <input
             type="text"
-            value={generatedBy}   // <-- use the state here
+            value={generatedBy}
             onChange={(e) => setGeneratedBy(e.target.value)}
-            className="w-full border p-2 rounded"
+            className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
             placeholder="Officer / Employee Name"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Upload Logo (optional):</label>
+          <label className="block text-sm font-medium text-slate-400 mb-2">Upload Logo (optional):</label>
           <input
             type="file"
             accept="image/*"
             onChange={(e) => setLogo(e.target.files[0])}
-            className="w-full border p-2 rounded"
+            className="w-full bg-slate-800 border border-slate-700 text-slate-300 rounded-lg px-4 py-2 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-500/10 file:text-purple-400 hover:file:bg-purple-500/20 transition-all"
           />
         </div>
       </div>
@@ -153,9 +154,21 @@ export default function ExportPDF({ data, overrides = {}, db, table, start_date,
       <button
         onClick={handleExport}
         disabled={loading}
-        className="mt-3 px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
+        className="w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white rounded-lg font-semibold shadow-lg shadow-purple-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
-        {loading ? "Exporting..." : "Export PDF / CSV"}
+        {loading ? (
+          <>
+            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            Exporting...
+          </>
+        ) : (
+          <>
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Export PDF / CSV
+          </>
+        )}
       </button>
     </div>
   );

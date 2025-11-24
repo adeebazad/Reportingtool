@@ -5,16 +5,25 @@ import re
 
 
 def valid_identifier(s):
+    """
+    Strictly validate database identifiers (table/column names).
+    Only allows alphanumeric characters and underscores.
+    """
     if not s or not isinstance(s, str):
         return False
-    return re.match(r"^[A-Za-z0-9_]+$", s) is not None
+    # prevent empty strings or strings starting with numbers if strict SQL mode
+    return re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", s) is not None
 
 
-def run_query(sql):
+def run_query(sql, params=None):
+    """
+    Execute a raw SQL query.
+    WARNING: Only use this for admin/debug purposes or with strictly validated inputs.
+    """
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(sql)
+            cursor.execute(sql, params)
             return cursor.fetchall()
     finally:
         conn.close()
@@ -32,23 +41,31 @@ def list_databases():
 
 
 def list_tables(dbname):
+    if not valid_identifier(dbname):
+        raise ValueError("Invalid database name")
+        
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(f"USE `{dbname}`;")
-            cursor.execute("SHOW TABLES;")
+            # Use backticks for safety, though valid_identifier should catch bad input
+            cursor.execute(f"SHOW TABLES FROM `{dbname}`;")
             tables = cursor.fetchall()
-        key_name = f"Tables_in_{dbname}"
-        return [t[key_name] for t in tables]
+        
+        # The key in the result dict depends on the db name, e.g. "Tables_in_mydb"
+        # We can just take the first value of each row
+        return [list(t.values())[0] for t in tables]
     finally:
         conn.close()
 
 
 def get_columns(dbName, tableName):
+    if not valid_identifier(dbName) or not valid_identifier(tableName):
+        raise ValueError("Invalid database or table name")
+
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(f"SHOW COLUMNS FROM {dbName}.{tableName};")
+            cursor.execute(f"SHOW COLUMNS FROM `{dbName}`.`{tableName}`;")
             cols = cursor.fetchall()
         return [col["Field"] for col in cols]
     finally:
@@ -64,6 +81,7 @@ def fetch_rows_for_analysis(db_name, table_name, start_date=None, end_date=None,
         with conn.cursor() as cursor:
             # detect date column if not provided
             def infer_date_col(dbn, tabn):
+                # We already validated dbn and tabn
                 cursor.execute(f"SHOW COLUMNS FROM `{dbn}`.`{tabn}`;")
                 cols = cursor.fetchall()
                 candidates = ['timestamp','ts','time','created_at','created','date','datetime']
@@ -80,7 +98,13 @@ def fetch_rows_for_analysis(db_name, table_name, start_date=None, end_date=None,
             if (start_date or end_date) and not date_column:
                 date_column = infer_date_col(db_name, table_name)
 
+            # Base query - identifiers are safe due to validation
+            sql = f"SELECT * FROM `{db_name}`.`{table_name}` WHERE 1=1"
+
             if date_column:
+                if not valid_identifier(date_column):
+                     raise ValueError("Invalid date column name")
+                
                 from datetime import datetime as _dt
                 s = None
                 e = None
@@ -93,20 +117,18 @@ def fetch_rows_for_analysis(db_name, table_name, start_date=None, end_date=None,
                 except Exception:
                     e = None
 
-                sql = f"SELECT * FROM `{db_name}`.`{table_name}` WHERE 1=1"
                 if s:
-                    sql += " AND `{}` >= %s".format(date_column)
+                    sql += f" AND `{date_column}` >= %s"
                     params.append(s.strftime('%Y-%m-%d %H:%M:%S'))
                 if e:
-                    sql += " AND `{}` <= %s".format(date_column)
+                    sql += f" AND `{date_column}` <= %s"
                     params.append(e.strftime('%Y-%m-%d %H:%M:%S'))
-                sql += f" LIMIT {limit};"
-                cursor.execute(sql, params)
-                rows = cursor.fetchall()
-            else:
-                sql = f"SELECT * FROM `{db_name}`.`{table_name}` LIMIT {limit};"
-                cursor.execute(sql)
-                rows = cursor.fetchall()
+            
+            # Limit is an integer, safe to inject if casted, but let's use param or f-string with int cast
+            sql += f" LIMIT {int(limit)};"
+            
+            cursor.execute(sql, params)
+            rows = cursor.fetchall()
         return rows
     finally:
         conn.close()

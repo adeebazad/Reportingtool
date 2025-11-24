@@ -27,6 +27,11 @@ def _sanitize_overrides(overrides: dict):
         if kl in forbidden:
             del overrides[k]
             continue
+        
+        # Allow 'sections' to pass through
+        if kl == 'sections':
+            continue
+
         v = overrides.get(k)
         if isinstance(v, list) and v and isinstance(v[0], dict):
             # likely a list of records / sample — remove it
@@ -55,32 +60,60 @@ def _sanitize_overrides(overrides: dict):
     return overrides
 
 
+def _compute_data_stats(data):
+    """Compute basic statistics for numeric columns, excluding IDs and coordinates."""
+    if not data:
+        return {}
+    
+    cols = list(data[0].keys())
+    stats = {}
+    
+    # Columns to exclude from statistical analysis
+    exclude_suffixes = ('id', '_id', 'code', 'lat', 'lon', 'latitude', 'longitude', 'uuid', 'guid', 'number', 'utc', 'timestamp', 'date', 'time', 'cnt', 'count')
+    
+    for c in cols:
+        # Skip technical columns
+        if c.lower().endswith(exclude_suffixes) or c.lower() in exclude_suffixes:
+            continue
+            
+        vals = []
+        for r in data:
+            v = r.get(c)
+            try:
+                # Handle potential None/empty values
+                if v is None or v == "":
+                    continue
+                vn = float(v)
+                if vn == vn:  # check for nan
+                    vals.append(vn)
+            except Exception:
+                continue
+                
+        if vals:
+            stats[c] = {
+                'count': len(vals),
+                'mean': sum(vals) / len(vals),
+                'min': min(vals),
+                'max': max(vals)
+            }
+    return stats
+
 def _local_fallback_analysis(data):
     """Perform a cheap, deterministic analysis on the data when AI client is unavailable.
 
     Produces the same keys shape as the LLM-driven path so callers can render a report.
     """
     if not isinstance(data, list) or not data:
-        return {"exec_summary": "No data to analyze.", "metrics": {}, "recommendations": []}
+        return {"sections": []}
 
     cols = list(data[0].keys())
     total_records = len(data)
 
     # compute simple numeric aggregates
-    numeric_cols = []
-    for c in cols:
-        vals = []
-        for r in data:
-            v = r.get(c)
-            try:
-                vn = float(v)
-            except Exception:
-                continue
-            if vn == vn:
-                vals.append(vn)
-        if vals:
-            mean = sum(vals) / len(vals)
-            numeric_cols.append((c, {'count': len(vals), 'mean': mean, 'min': min(vals), 'max': max(vals)}))
+    numeric_stats = _compute_data_stats(data)
+    
+    # Convert to list for sorting
+    numeric_cols = [(k, v) for k, v in numeric_stats.items()]
 
     # pick top 4 by variance (approx using range)
     numeric_cols.sort(key=lambda t: (t[1]['max'] - t[1]['min']), reverse=True)
@@ -124,9 +157,23 @@ def _local_fallback_analysis(data):
     full_metrics = {c: v for c, v in numeric_cols}
 
     return {
-        "exec_summary": exec_summary,
-        "metrics": canonical,
-        "recommendations": recs,
+        "sections": [
+            {
+                "title": "Executive Summary",
+                "type": "text",
+                "content": exec_summary
+            },
+            {
+                "title": "Key Metrics",
+                "type": "metrics",
+                "data": canonical
+            },
+            {
+                "title": "Recommendations",
+                "type": "list",
+                "items": recs
+            }
+        ],
         "_full_metrics": full_metrics
     }
 
@@ -153,20 +200,35 @@ def analyze_with_ai(data):
 
     # If HF token or model missing or OpenAI package not available, use local fallback
     if not HF_API_TOKEN or not HF_MODEL or OpenAI is None:
+        print(f"DEBUG: Fallback triggered. HF_TOKEN={bool(HF_API_TOKEN)}, HF_MODEL={bool(HF_MODEL)}, OpenAI={OpenAI is not None}")
         result_json = _local_fallback_analysis(data)
         overrides = normalize_llm_output(result_json)
-        overrides = _sanitize_overrides(overrides)
+        # overrides = _sanitize_overrides(overrides) # User requested to remove overrides
         CACHE[cache_key] = (time.time(), overrides)
         return {"overrides": overrides, "cached": False}
 
     # proceed with real AI call
+    print(f"DEBUG: Starting AI analysis with model {HF_MODEL}...")
     client = OpenAI(base_url="https://router.huggingface.co/v1", api_key=HF_API_TOKEN)
-    summary = f"Columns: {list(data[0].keys())}\nSample: {data[:3]}"
+    
+    # Calculate statistics to provide better context
+    stats = _compute_data_stats(data)
+    stats_str = json.dumps(stats, indent=2)
+    
+    summary = f"Columns: {list(data[0].keys())}\nSample: {data[:3]}\nStatistics:\n{stats_str}"
+    
     system_prompt = (
-        "You are an Expert Executive Data Analytics Assistant with deep expertise in business intelligence, KPI analysis, and strategic insight generation. "
-        "Produce a short, actionable executive summary (2-4 sentences), a compact set of performance metrics (no more than 5 key metrics), and clear, explanatory recommendations for decision-makers. "
-        "IMPORTANT: Do NOT include raw data, tables, samples, or arrays of records in the JSON output. Do NOT return input rows or any large data structures. "
-        "Always respond with valid JSON only, containing the keys: exec_summary, metrics, and recommendations (use these lowercase keys). Keep metrics concise and numeric where possible."
+        "You are a Senior Data Analyst & Business Intelligence Expert. Your goal is to provide high-value, actionable business insights based on the provided data summary and statistics."
+        "The statistics provide distribution details (count, mean, min, max) for numeric columns. IGNORE technical columns like IDs, coordinates, or codes unless they are critical for context."
+        "Focus on Key Performance Indicators (KPIs) such as Sales, Revenue, Profit, Quantity, Efficiency, or Performance Scores."
+        "Return a JSON object with a single key 'sections', which is a list of report sections."
+        "Each section object must have:"
+        " - 'title': string (e.g. 'Executive Summary', 'Key Performance Indicators', 'Strategic Decisions & Recommendations')"
+        " - 'type': string (one of: 'text', 'metrics', 'list')"
+        " - 'content': string (for 'text' type). In the Executive Summary, provide a professional narrative. Do NOT just list stats. Explain WHAT the numbers mean for the business. (e.g. 'Revenue is strong, averaging $X, but high variance suggests inconsistency across regions.')."
+        " - 'data': object (key-value pairs for 'metrics' type). Select ONLY the top 3-5 most critical business metrics. IMPORTANT: You MUST use descriptive keys that explain the value (e.g., 'Avg Temperature', 'Max Pressure', 'Total Sales'). Do NOT use raw column names like 'Temperature' or 'Sales'."
+        " - 'items': array of strings (for 'list' type). REQUIRED. Provide specific, actionable recommendations based on TRENDS. Format each item as: 'Observation: [Trend/Pattern] -> Action: [Specific Decision]'. Example: 'Observation: High variance in Sales -> Action: Standardize sales training across regions to reduce disparity.'."
+        "Do NOT include raw data arrays or mention 'Sample data'."
     )
     user_prompt = f"Data summary: {summary}"
 
@@ -176,39 +238,44 @@ def analyze_with_ai(data):
             instructions=system_prompt,
             input=user_prompt,
             temperature=0.2,
-            max_output_tokens=512
+            max_output_tokens=1024
         )
+        print("DEBUG: AI Request succeeded.", response, HF_MODEL)
     except Exception as e:
-        # If the configured model is not chat-capable (common misconfiguration with HF model ids),
-        # fall back to the local analyzer instead of failing the whole request.
-        msg = str(e)
-        if 'not a chat model' in msg.lower() or 'not a chat-capable' in msg.lower():
-            result_json = _local_fallback_analysis(data)
-            overrides = normalize_llm_output(result_json)
-            overrides = _sanitize_overrides(overrides)
-            CACHE[cache_key] = (time.time(), overrides)
-            # include a small hint so callers/logs can surface why fallback was used
-            return {"overrides": overrides, "cached": False, "fallback": "model_not_chat"}
-        # otherwise surface client errors clearly
-        raise RuntimeError(f"AI client request failed: {e}")
+        print(f"DEBUG: AI Request FAILED: {e}")
+        # # If the configured model is not chat-capable (common misconfiguration with HF model ids),
+        # # fall back to the local analyzer instead of failing the whole request.
+        # msg = str(e)
+        # if 'not a chat model' in msg.lower() or 'not a chat-capable' in msg.lower():
+        #     result_json = _local_fallback_analysis(data)
+        #     overrides = normalize_llm_output(result_json)
+        #     # overrides = _sanitize_overrides(overrides)
+        #     CACHE[cache_key] = (time.time(), overrides)
+        #     # include a small hint so callers/logs can surface why fallback was used
+        #     return {"overrides": overrides, "cached": False, "fallback": "model_not_chat"}
+        # # otherwise surface client errors clearly
+        # raise RuntimeError(f"AI client request failed: {e}")
 
-    resp_error = getattr(response, "error", None)
-    resp_status = getattr(response, "status", None)
-    if resp_error:
-        msg = getattr(resp_error, "message", str(resp_error))
-        # If model is not chat-capable, fallback locally instead of failing the request
-        if 'not a chat model' in msg.lower() or 'not a chat-capable' in msg.lower():
-            result_json = _local_fallback_analysis(data)
-            overrides = normalize_llm_output(result_json)
-            CACHE[cache_key] = (time.time(), overrides)
-            return {"overrides": overrides, "cached": False, "fallback": "model_not_chat"}
-        raise RuntimeError(f"AI model error: {msg}")
-    if resp_status and resp_status != "succeeded":
-        # if status indicates failure, surface it
-        raise RuntimeError(f"AI response status: {resp_status}")
+    # resp_error = getattr(response, "error", None)
+    # resp_status = getattr(response, "status", None)
+    # if resp_error:
+    #     print(f"DEBUG: AI Response Error: {resp_error}")
+    #     msg = getattr(resp_error, "message", str(resp_error))
+    #     # If model is not chat-capable, fallback locally instead of failing the request
+    #     if 'not a chat model' in msg.lower() or 'not a chat-capable' in msg.lower():
+    #         result_json = _local_fallback_analysis(data)
+    #         overrides = normalize_llm_output(result_json)
+    #         # overrides = _sanitize_overrides(overrides)
+    #         CACHE[cache_key] = (time.time(), overrides)
+    #         return {"overrides": overrides, "cached": False, "fallback": "model_not_chat"}
+    #     raise RuntimeError(f"AI model error: {msg}")
+    # if resp_status and resp_status not in ("succeeded", "completed"):
+    #     # if status indicates failure, surface it
+    #     raise RuntimeError(f"AI response status: {resp_status}")
 
     text = getattr(response, "output_text", None) or ""
     clean_text = text.strip()
+    print("DEBUG: AI Response Text:", clean_text)
     parsed = extract_json_from_text(clean_text)
     if parsed is None:
         result_json = {"exec_summary": clean_text[:800], "metrics": {}, "recommendations": []}

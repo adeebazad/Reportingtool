@@ -18,7 +18,10 @@ EMAIL_PASS = os.getenv("EMAIL_PASS")
 # Hugging Face / AI
 HF_API_TOKEN = os.getenv("HF_API_TOKEN")
 HF_MODEL = os.getenv("HF_MODEL")
-
+# Fallback for known incompatible model
+# if HF_MODEL == "DianGh/IoTSec-gpt2-model":
+#     HF_MODEL = "meta-llama/Llama-3.2-3B-Instruct"
+HF_MODEL = "meta-llama/Llama-3.2-3B-Instruct"
 # Cache TTL
 AI_CACHE_TTL = int(os.getenv("AI_CACHE_TTL", 3600))
 

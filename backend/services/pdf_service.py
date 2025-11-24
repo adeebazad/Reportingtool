@@ -55,9 +55,7 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
         else:
             records = [{"value": data}]
 
-    # Dynamic rendering similar to previous implementation
-    known = {"totalDevices","activeDevices","criticalAlerts","warningAlerts","avgBattery","dataAccuracy","exec_summary","alert_summary","recommendations","metrics"}
-
+    # Helper functions for rendering
     def render_metrics_table(metrics_dict):
         avail_width = pagesize_tuple[0] - (left_margin + right_margin)
         col_widths = [avail_width * 0.6, avail_width * 0.4]
@@ -66,7 +64,16 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
         rows.append([Paragraph(f"<b>Metric</b>", header_style), Paragraph(f"<b>Value</b>", header_style)])
         for k, v in metrics_dict.items():
             key_text = str(k).replace('_', ' ').title()
+            # If v is a dict (e.g. stats object), try to extract a single meaningful number
             val_text = str(v)
+            if isinstance(v, dict):
+                if 'mean' in v:
+                    val_text = f"{float(v['mean']):.2f}"
+                elif 'value' in v:
+                    val_text = str(v['value'])
+                elif 'count' in v:
+                    val_text = str(v['count'])
+            
             rows.append([Paragraph(key_text, styles['Normal']), Paragraph(val_text, styles['Normal'])])
         t = Table(rows, colWidths=col_widths, hAlign='LEFT')
         t.setStyle(TableStyle([
@@ -79,12 +86,12 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
         ]))
         return t
 
-    def render_recommendations_list(recs):
-        if not recs:
-            elements.append(Paragraph("No recommendations provided.", styles["Normal"]))
+    def render_list(items):
+        if not items:
+            elements.append(Paragraph("No items provided.", styles["Normal"]))
             return
-        for r in recs:
-            elements.append(Paragraph(f"- {r}", styles["Normal"]))
+        for item in items:
+            elements.append(Paragraph(f"- {item}", styles["Normal"]))
 
     def render_table_from_records(title="Data Table"):
         if not records:
@@ -93,8 +100,8 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
         hdrs = list(records[0].keys())
         avail_width = pagesize_tuple[0] - (left_margin + right_margin)
         num_cols = max(1, len(hdrs))
-        # If there are many columns, render each record vertically (key/value per row)
-        # to avoid horizontal truncation in the PDF.
+        
+        # Vertical rendering for many columns
         if num_cols > 8:
             for idx, r in enumerate(records):
                 kv_rows = []
@@ -115,15 +122,13 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
         else:
             col_width = max(60, avail_width / num_cols)
             col_widths = [col_width] * num_cols
-
-            # build table rows using Paragraphs for wrapping
             header_cells = [Paragraph(f"<b>{h.replace('_', ' ').title()}</b>", styles['Normal']) for h in hdrs]
             table_data = [header_cells]
             for r in records:
                 row = [Paragraph(str(r.get(h, "")), styles['Normal']) for h in hdrs]
                 table_data.append(row)
             tbl = Table(table_data, repeatRows=1, colWidths=col_widths)
-            tbl_style = TableStyle([
+            tbl.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
                 ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
@@ -134,76 +139,67 @@ def generate_pdf(data, title="IoT Report", description="", observation="", logo_
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
                 ('LEFTPADDING', (0,0), (-1,-1), 4),
                 ('RIGHTPADDING', (0,0), (-1,-1), 4),
-            ])
-            tbl.setStyle(tbl_style)
+            ]))
             elements.append(tbl)
 
-    # If overrides contains an explicit non-empty 'sections' list, render those in order.
-    # If 'sections' exists but is empty, fall back to default rendering below so the
-    # report still includes executive summary / metrics / table.
-    sections = None
+    # Determine sections to render
+    sections = []
     if overrides and isinstance(overrides, dict):
-        sections = overrides.get("sections") if isinstance(overrides.get("sections"), list) else None
-
-    # DEBUG: print a short summary to logs to help trace empty-output issues
-    try:
-        print(f"pdf.generate_pdf: records={len(records)}, sections_present={bool(sections)} , overrides_keys={list(overrides.keys()) if isinstance(overrides, dict) else None}")
-    except Exception:
-        pass
-
-    if sections:
-        for sec in sections:
-            title = sec.get("title") or sec.get("name") or "Section"
-            elements.append(Paragraph(f"<b>{title}</b>", styles.get("Heading2", styles["Normal"])) )
-            stype = (sec.get("type") or "text").lower()
-            if stype == "text":
-                body = sec.get("body") or sec.get("text") or overrides.get(sec.get("key")) or ""
-                if body:
-                    elements.append(Paragraph(str(body), styles["Normal"]))
-            elif stype == "metrics":
-                m = sec.get("metrics") or overrides.get("metrics") or {k:v for k,v in (overrides.items() if overrides else []) if k not in known}
-                if isinstance(m, dict) and m:
-                    elements.append(render_metrics_table(m))
-                else:
-                    elements.append(Paragraph("No metrics provided.", styles["Normal"]))
-            elif stype == "recommendations":
-                recs = sec.get("recommendations") or overrides.get("recommendations") or []
-                render_recommendations_list(recs)
-            elif stype == "table":
-                render_table_from_records(title)
-            else:
-                body = sec.get("body") or sec.get("text")
-                if body:
-                    elements.append(Paragraph(str(body), styles["Normal"]))
-                elif sec.get("metrics"):
-                    elements.append(render_metrics_table(sec.get("metrics")))
-                elif sec.get("recommendations"):
-                    render_recommendations_list(sec.get("recommendations"))
-            elements.append(Spacer(1, 12))
-    else:
-        if overrides and overrides.get("exec_summary"):
-            elements.append(Paragraph("<b>Executive Summary</b>", styles["Heading2"]))
-            elements.append(Paragraph(str(overrides.get("exec_summary")), styles["Normal"]))
-            elements.append(Spacer(1, 8))
-        if overrides and overrides.get("alert_summary"):
-            elements.append(Paragraph("<b>Alert Summary</b>", styles["Heading3"]))
-            elements.append(Paragraph(str(overrides.get("alert_summary")), styles["Normal"]))
-            elements.append(Spacer(1, 8))
-        metrics_obj = None
+        sections = overrides.get("sections")
+    
+    print(f"DEBUG: pdf_service determined sections: {len(sections) if sections else 'None/Empty'}")
+    
+    # Fallback: Construct sections from legacy keys if no explicit sections provided
+    if not sections:
+        sections = []
         if overrides:
-            metrics_obj = overrides.get("metrics") if isinstance(overrides.get("metrics"), dict) else None
+            if overrides.get("exec_summary"):
+                sections.append({"title": "Executive Summary", "type": "text", "content": overrides.get("exec_summary")})
+            
+            # Collect metrics
+            metrics_obj = overrides.get("metrics")
             if not metrics_obj:
-                metrics_obj = {k:v for k,v in overrides.items() if k not in known and not isinstance(v, (list, dict))}
-        if metrics_obj:
-            elements.append(Paragraph("<b>Performance Metrics</b>", styles["Heading3"]))
-            elements.append(render_metrics_table(metrics_obj))
-            elements.append(Spacer(1, 8))
-        if overrides and overrides.get("recommendations"):
-            elements.append(Paragraph("<b>Recommendations</b>", styles["Heading3"]))
-            render_recommendations_list(overrides.get("recommendations"))
-            elements.append(Spacer(1, 8))
-        elements.append(Paragraph("<b>IoT Device Summary</b>", styles["Heading3"]))
-        render_table_from_records("IoT Device Summary")
+                known_keys = {"exec_summary", "alert_summary", "recommendations", "sections", "title"}
+                metrics_obj = {k: v for k, v in overrides.items() if k not in known_keys and not isinstance(v, (list, dict))}
+            
+            if metrics_obj:
+                sections.append({"title": "Performance Metrics", "type": "metrics", "data": metrics_obj})
+            
+            if overrides.get("recommendations"):
+                sections.append({"title": "Recommendations", "type": "list", "items": overrides.get("recommendations")})
+        
+        # Only append data table if explicitly requested or if absolutely no sections exist
+        if not sections:
+             sections.append({"title": "Data Summary", "type": "table"})
+
+    # Render sections
+    for sec in sections:
+        title = sec.get("title") or sec.get("name") or "Section"
+        elements.append(Paragraph(f"<b>{title}</b>", styles.get("Heading2", styles["Normal"])))
+        elements.append(Spacer(1, 6))
+        
+        stype = (sec.get("type") or "text").lower()
+        
+        if stype == "text":
+            content = sec.get("content") or sec.get("body") or sec.get("text") or ""
+            if content:
+                elements.append(Paragraph(str(content), styles["Normal"]))
+        
+        elif stype == "metrics":
+            data_obj = sec.get("data") or sec.get("metrics") or {}
+            if isinstance(data_obj, dict) and data_obj:
+                elements.append(render_metrics_table(data_obj))
+            else:
+                elements.append(Paragraph("No metrics provided.", styles["Normal"]))
+        
+        elif stype == "list" or stype == "recommendations":
+            items = sec.get("items") or sec.get("recommendations") or []
+            render_list(items)
+            
+        elif stype == "table":
+            render_table_from_records(title)
+            
+        elements.append(Spacer(1, 12))
 
     if generated_by:
         elements.append(Spacer(1, 12))

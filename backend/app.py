@@ -19,16 +19,19 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
-# Register modular routes blueprint (if available)
+# Register modular routes blueprints
 try:
-    # routes package exposes `bp` blueprint
-    from routes import bp as api_bp
-    app.register_blueprint(api_bp)
+    from routes import query, ai, reports, schedule, connection
+    app.register_blueprint(query.bp)
+    app.register_blueprint(ai.bp)
+    app.register_blueprint(reports.bp)
+    app.register_blueprint(schedule.bp)
+    app.register_blueprint(connection.bp)
 except Exception as e:
     # Keep app usable for quick local debugging even if blueprint import fails
-    logging.getLogger(__name__).warning("Could not register api blueprint: %s", e)
+    logging.getLogger(__name__).warning("Could not register api blueprints: %s", e)
 else:
-    # start scheduler when blueprint registered
+    # start scheduler when blueprints registered
     try:
         from services import scheduler_service
         scheduler_service.start()

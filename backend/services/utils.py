@@ -114,6 +114,10 @@ def normalize_llm_output(obj: dict):
     alert_key, alert_val = pick_key(['alert_summary', 'alerts', 'alert'])
     metrics_key, metrics_val = pick_key(['metrics', 'performance_metrics', 'performance'])
     rec_key, rec_val = pick_key(['recommendations', 'recommendation', 'recs', 'suggestions'])
+    sections_key, sections_val = pick_key(['sections', 'report_sections'])
+
+    if sections_val is not None and isinstance(sections_val, list):
+        overrides['sections'] = sections_val
 
     if exec_val is not None:
         overrides['exec_summary'] = exec_val if isinstance(exec_val, str) else json.dumps(exec_val)

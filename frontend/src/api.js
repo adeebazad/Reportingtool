@@ -1,14 +1,13 @@
 import axios from "axios";
 
 export const api = axios.create({
-  baseURL: "http://127.0.0.1:5000", // Flask backend URL
+  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:5000", // Flask backend URL
   timeout: 5000,
 });
 
 // Run raw SQL query
 export const runQuery = (query) => api.post("/api/query", { query });
 
-// Dashboard charts
 export const getDashboardCharts = () => api.get("/api/dashboard/charts");
 
 // List all databases
